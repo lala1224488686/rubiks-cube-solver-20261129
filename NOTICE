@@ -1,0 +1,23 @@
+NOTICE
+
+This entry's solver is an original implementation, written for this bounty,
+of Herbert Kociemba's two-phase algorithm for the 3x3x3 cube. The algorithm
+itself and the coordinate/pruning-table approach follow the published
+literature and the following prior implementations, which this code does not
+copy:
+
+- Herbert Kociemba, Cube Explorer (https://kociemba.org/cube.htm) — the
+  reference implementation of the two-phase algorithm.
+- cubejs 1.3.2 (https://github.com/ldez/cubejs), MIT, Copyright (c)
+  2013-2017 Petri Lehtinen, Copyright (c) 2018 Ludovic Fernandez — the
+  cubie model conventions and the two-phase coordinate set used by the
+  competition kit's own baseline.
+- Chen Shuang, min2phase (https://github.com/cs0x7f/min2phase) — a
+  two-phase solver in Java.
+
+The cube model in cube.ts (sticker geometry, face turns, cubie derivation)
+and the search in twophase.ts (coordinate ranking, move tables, pruning
+tables built by breadth-first search, iterative-deepening driver with a
+node budget and best-solution tracking) were written from scratch for this
+entry; the kit's cube.mjs was used only as a test oracle to verify the
+model (see README, "Local test results").
