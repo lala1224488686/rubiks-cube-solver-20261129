@@ -49,3 +49,52 @@ Changes made in response (before round 2):
   replaying it on the kit's own `cube.mjs` (the checker's model).
 - Re-ran everything after the changes: all test suites pass, practice
   score unchanged at 662,198, outputs byte-identical to before the changes.
+
+## Round 2 — claude-opus-5-5 (via Sub2API) — 62/100 — NOT PASSED
+
+| Aspect | Score |
+|---|---|
+| Rules compliance | 25/30 |
+| Solving correctness | 26/30 |
+| Length performance | 13/15 |
+| Code quality | 11/15 |
+| Test coverage | 0/10 |
+| **Total** | **62/100** |
+
+Findings (the reviewer could not run code — read-only sandbox — so this
+round is code review only):
+
+- P0: the test files were NOT in the repository — they lived in the work
+  directory outside the repo, so the test claims in README and in this log
+  could not be verified from the repo. (Fair: the tests were real and
+  passing, but the evidence was not in the entry.)
+- P1: the round-1 retry fix was incomplete — a retry could take
+  `min(budget*10, remaining)` and swallow the whole remaining budget, so
+  one failing cube would still starve every later cube (silently, with
+  empty solutions) instead of crashing. Suggested capping the retry at
+  `remaining / 2` or splitting by remaining cubes.
+- P2: `readFileSync` had no exception protection — a missing `cube.txt`
+  would throw and crash the run.
+- Confirmed correct: `lstatSync` directory filter; `fromFacelets` null →
+  empty answer; `TARGET_LENGTH = 14`; the `remaining` invariant (total
+  nodes never exceed TOTAL_NODES); empty solution parses as 0 moves and
+  keeps the instance answered.
+
+Changes made in response (before round 3):
+
+- `tests/` is now committed in the repository (relative imports; it runs
+  with the kit beside the repo as in the work directory), so every test
+  claim is verifiable from the entry itself.
+- `main.ts`: retries are now capped by a reserve — a retry or last-resort
+  budget may only use `remaining - base * (cubes still to come)`, so every
+  later cube always keeps its base share. Invariant: after any retry,
+  `remaining >= reserve`, so the next cube's budget is at least `base`.
+  All three budget computations are clamped to `>= 0`, so a negative
+  budget can never reach `solve()`.
+- `main.ts`: the whole per-cube body (read, parse, solve, write) is inside
+  try/catch; any error writes an empty answer for that cube alone via a
+  non-throwing `writeEmpty()` and the run goes on.
+- Verified after the changes: invalid-input end-to-end run (invalid
+  facelets + missing `cube.txt` mixed with valid cubes) exits 0, answers
+  the bad cubes empty, and solves the good ones; all test suites pass;
+  practice score unchanged at 662,198.

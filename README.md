@@ -81,6 +81,10 @@ pruning tables at startup (~2 s) and then solves each cube in turn.
 - `main.ts` — entry point: I/O, node-budget allocation across the set
 - `cube.ts` — cube model derived from 3D geometry (stickers → cubies)
 - `twophase.ts` — two-phase search: coordinates, move/pruning tables, IDA*
+- `tests/` — test scripts (run from this repo with the kit beside it as in
+  the work directory): cube-model cross-checks against the kit's `cube.mjs`,
+  move/pruning-table exactness, coordinate set/get round-trips, random
+  scramble solving with kit replay verification, node-count precision
 - `LICENSE` — MIT (the kit starter's license)
 - `NOTICE` — attribution for the algorithm and prior implementations
 - `.makefun/owner.json` — payout wallet (claim file for the entry)

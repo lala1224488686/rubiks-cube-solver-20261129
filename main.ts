@@ -15,11 +15,13 @@
 // whatever the set. Nothing is read from the clock, the environment or the
 // network.
 //
-// Failure policy: one hard cube must never abort the run. If a cube finds no
-// solution within its budget, it retries with a larger budget borrowed from
-// the global cap, then falls back to stopping at the first solution; if even
-// that fails (not observed on any cube), it writes an empty answer for that
-// cube alone and the run goes on.
+// Failure policy: one hard cube must never abort the run, and must never
+// starve the cubes after it. If a cube finds no solution within its budget,
+// it retries with a larger budget — but only from what is left after
+// reserving every later cube its base share — then falls back to stopping
+// at the first solution; if even that fails (not observed on any cube), it
+// writes an empty answer for that cube alone and the run goes on. A read
+// error on one cube's input is handled the same way.
 
 import { lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -39,50 +41,70 @@ const TARGET_LENGTH = 14;
 const I = process.env.MAKEFUN_INPUT_DIR ?? '/input';
 const O = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
+/** Writes an empty answer for one instance; never throws. */
+function writeEmpty(id: string): void {
+  try {
+    mkdirSync(join(O, id), { recursive: true });
+    writeFileSync(join(O, id, 'solution.txt'), '\n');
+  } catch {
+    // Nothing more can be done for this instance; the run goes on.
+  }
+}
+
 initTables();
 
-const base = Math.floor(TOTAL_NODES / 10);
-let leftover = TOTAL_NODES - base * 10;
-let remaining = TOTAL_NODES;
-
-for (const id of readdirSync(I).sort().filter((name) => {
+const ids = readdirSync(I).sort().filter((name) => {
   try {
     return lstatSync(join(I, name)).isDirectory();
   } catch {
     return false;
   }
-})) {
-  const cube = Cube.fromFacelets(readFileSync(join(I, id, 'cube.txt'), 'utf8').trim());
-  if (cube === null) {
-    // A cube.txt that names no cube cannot be solved; answer it empty and
-    // keep solving the rest rather than aborting the run.
+});
+
+const base = Math.floor(TOTAL_NODES / ids.length);
+let leftover = TOTAL_NODES - base * ids.length;
+let remaining = TOTAL_NODES;
+
+for (let idx = 0; idx < ids.length; idx++) {
+  const id = ids[idx];
+  // Nodes that must stay untouched so every later cube keeps its base share.
+  const reserve = base * (ids.length - idx - 1);
+  try {
+    const cube = Cube.fromFacelets(readFileSync(join(I, id, 'cube.txt'), 'utf8').trim());
+    if (cube === null) {
+      // A cube.txt that names no cube cannot be solved; answer it empty and
+      // keep solving the rest rather than aborting the run.
+      writeEmpty(id);
+      continue;
+    }
+    let budget = Math.max(0, Math.min(base + leftover, remaining));
+    leftover = 0;
+    let result = solve(cube, { maxLength: 22, nodes: budget, stopAt: TARGET_LENGTH });
+    remaining -= result.nodes;
+    if (result.moves === null && remaining > reserve) {
+      // A first solution is found far inside any sane budget; this only
+      // fires if the budget was somehow spent first. Retry with up to ten
+      // times the nodes, but only from what is left after the reserve, so
+      // this cube can never starve the ones after it.
+      budget = Math.max(0, Math.min(budget * 10, remaining - reserve));
+      result = solve(cube, { maxLength: 22, nodes: budget, stopAt: TARGET_LENGTH });
+      remaining -= result.nodes;
+    }
+    if (result.moves === null && remaining > reserve) {
+      // Last resort: stop at the first solution, however long, with a fixed
+      // large budget inside what is left after the reserve.
+      budget = Math.max(0, Math.min(100000000, remaining - reserve));
+      result = solve(cube, { maxLength: 22, nodes: budget, first: true });
+      remaining -= result.nodes;
+    }
+    // If even that failed, write an empty answer for this cube alone and
+    // keep solving the rest, rather than crashing the run.
+    const moves = result.moves ?? [];
+    leftover += Math.max(0, budget - result.nodes);
     mkdirSync(join(O, id), { recursive: true });
-    writeFileSync(join(O, id, 'solution.txt'), '\n');
-    continue;
+    writeFileSync(join(O, id, 'solution.txt'), moves.map(moveName).join(' ') + '\n');
+  } catch {
+    // A read or write error on this cube must not abort the run.
+    writeEmpty(id);
   }
-  let budget = Math.min(base + leftover, remaining);
-  leftover = 0;
-  let result = solve(cube, { maxLength: 22, nodes: budget, stopAt: TARGET_LENGTH });
-  remaining -= result.nodes;
-  if (result.moves === null && remaining > 0) {
-    // A first solution is found far inside any sane budget; this only fires
-    // if the budget was somehow spent first. Retry with up to ten times the
-    // nodes, borrowed from the global cap.
-    budget = Math.min(budget * 10, remaining);
-    result = solve(cube, { maxLength: 22, nodes: budget, stopAt: TARGET_LENGTH });
-    remaining -= result.nodes;
-  }
-  if (result.moves === null && remaining > 0) {
-    // Last resort: stop at the first solution, however long, with a fixed
-    // large budget inside the global cap.
-    budget = Math.min(100000000, remaining);
-    result = solve(cube, { maxLength: 22, nodes: budget, first: true });
-    remaining -= result.nodes;
-  }
-  // If even that failed, write an empty answer for this cube alone and keep
-  // solving the rest, rather than crashing the run.
-  const moves = result.moves ?? [];
-  leftover += Math.max(0, budget - result.nodes);
-  mkdirSync(join(O, id), { recursive: true });
-  writeFileSync(join(O, id, 'solution.txt'), moves.map(moveName).join(' ') + '\n');
 }
