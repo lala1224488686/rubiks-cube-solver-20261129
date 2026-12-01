@@ -98,3 +98,34 @@ Changes made in response (before round 3):
   facelets + missing `cube.txt` mixed with valid cubes) exits 0, answers
   the bad cubes empty, and solves the good ones; all test suites pass;
   practice score unchanged at 662,198.
+
+## Round 3 — claude-opus-5-5 (via Sub2API) — 94/100 — PASSED
+
+| Aspect | Score |
+|---|---|
+| Rules compliance | 29/30 |
+| Solving correctness | 29/30 |
+| Length performance | 13/15 |
+| Code quality | 14/15 |
+| Test coverage | 9/10 |
+| **Total** | **94/100** |
+
+The reviewer re-verified all three round-2 items by hand-simulating the
+arithmetic: P0 (tests in the repo, imports resolve, kit exports `BASIC` /
+`parseMoves` / `Cube`, coverage of coordinate boundaries incl. `size-1`,
+G1 path and exact node counting, README claims match the test code);
+P1 (retry budgets clamped to `remaining - reserve`, so after any retry
+`remaining >= reserve` and every later cube still gets at least `base`;
+the `idx=0` retry getting 0 nodes is correct behaviour, not a bug);
+P2 (whole per-cube body in try/catch, `writeEmpty` itself non-throwing).
+
+Small observations (optional, not blocking): a retry path's earlier
+`solve()` calls' unspent nodes are not carried into `leftover` (only the
+last call's are) — negligible, the retry path almost never fires;
+`test_tables.mjs` inlines a parity table instead of importing it;
+`writeEmpty` writes `'\n'` rather than a truly empty file (harmless —
+the checker parses it as 0 moves); tests need the kit beside the repo
+(the rules do not require tests to run in the sandbox). Optional
+suggestions not adopted: raising TOTAL_NODES (measured budget curve is
+flat past 30M nodes/cube: 2M→635k, 10M→654k, 30M→662k) and the leftover
+carry fix above — the entry is frozen at the reviewed commit.
